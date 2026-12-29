@@ -1,0 +1,9 @@
+{
+  "models": [
+    "qwen3.5:9b",
+    "llama3",
+    "mistral",
+    "qwen2.5",
+    "deepseek-r1"
+  ]
+}
