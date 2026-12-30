@@ -25,6 +25,14 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _elapsed_between(started_at: object, finished_at: object) -> float:
+    started = _parse_time(started_at)
+    finished = _parse_time(finished_at)
+    if started is None or finished is None:
+        return 0.0
+    return max((finished - started).total_seconds(), 0.0)
+
+
 def read_status() -> dict[str, Any] | None:
     if not STATUS_PATH.exists():
         return None
@@ -136,6 +144,7 @@ def _run_job(
         write_status(current)
 
     try:
+        started_at = (read_status() or {}).get("started_at") or _now()
         result = run_pipeline(
             prompt_bytes,
             prompt_name,
@@ -144,6 +153,8 @@ def _run_job(
             model,
             progress=on_progress,
         )
+        finished_at = _now()
+        elapsed_seconds = _elapsed_between(started_at, finished_at)
         write_status(
             {
                 "state": "complete",
@@ -152,6 +163,9 @@ def _run_job(
                 "model": model,
                 "prompt_name": prompt_name,
                 "zip_name": zip_name,
+                "started_at": started_at,
+                "finished_at": finished_at,
+                "elapsed_seconds": elapsed_seconds,
                 "filename": result.filename,
                 "title": result.spec.get("title"),
                 "section_count": len(result.spec.get("sections") or []),
@@ -174,6 +188,8 @@ def _run_job(
         logger.info("Background generation job complete filename=%s", result.filename)
     except Exception as exc:  # noqa: BLE001 - persist failure for the UI
         logger.exception("Background generation job failed: %s", exc)
+        started_at = (read_status() or {}).get("started_at") or _now()
+        finished_at = _now()
         write_status(
             {
                 "state": "failed",
@@ -182,6 +198,9 @@ def _run_job(
                 "model": model,
                 "prompt_name": prompt_name,
                 "zip_name": zip_name,
+                "started_at": started_at,
+                "finished_at": finished_at,
+                "elapsed_seconds": _elapsed_between(started_at, finished_at),
                 "error": "".join(traceback.format_exception(exc)),
             }
         )

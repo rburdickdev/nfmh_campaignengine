@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import sys
-import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -81,6 +82,101 @@ def _read_upload(upload) -> tuple[bytes | None, str | None]:
     if upload is None:
         return None, None
     return upload.getvalue(), upload.name
+
+
+def _parse_time(value: object) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def _format_elapsed(seconds: float) -> str:
+    total = max(int(seconds), 0)
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours:
+        return f"{hours}h {minutes:02d}m {secs:02d}s"
+    return f"{minutes}m {secs:02d}s"
+
+
+def _elapsed_seconds(status: dict, *, end: datetime | None = None) -> float | None:
+    if status.get("elapsed_seconds") is not None and end is None and status.get("state") != "running":
+        try:
+            return float(status["elapsed_seconds"])
+        except (TypeError, ValueError):
+            pass
+    started = _parse_time(status.get("started_at"))
+    if started is None:
+        return None
+    finished = end or _parse_time(status.get("finished_at")) or datetime.now(timezone.utc)
+    return max((finished - started).total_seconds(), 0.0)
+
+
+@st.fragment(run_every=2)
+def _render_generation_progress() -> None:
+    status = read_status()
+    if job_running() and status:
+        fraction = float(status.get("fraction") or 0.0)
+        message = str(status.get("message") or "Working…")
+        st.progress(min(max(fraction, 0.0), 1.0), text=message)
+        return
+    st.rerun()
+
+
+@st.fragment(run_every=2)
+def _render_generation_message() -> None:
+    status = read_status()
+    if job_running() and status:
+        st.write(str(status.get("message") or "Working…"))
+
+
+def _render_live_elapsed_timer(started_at: object) -> None:
+    started = _parse_time(started_at)
+    if started is None:
+        st.caption("Elapsed time: unavailable")
+        return
+    started_ms = int(started.timestamp() * 1000)
+    components.html(
+        f"""
+        <div id="elapsed-timer" style="
+            font-family: 'Source Sans Pro', sans-serif;
+            color: #9aa3af;
+            font-size: 0.9rem;
+            line-height: 1.4;
+            margin: 0;
+            padding: 0;
+        ">Elapsed time: 0m 00s</div>
+        <script>
+          const started = {started_ms};
+          function formatElapsed(totalSeconds) {{
+            totalSeconds = Math.max(0, Math.floor(totalSeconds));
+            const hours = Math.floor(totalSeconds / 3600);
+            const minutes = Math.floor((totalSeconds % 3600) / 60);
+            const seconds = totalSeconds % 60;
+            const mm = String(minutes).padStart(2, "0");
+            const ss = String(seconds).padStart(2, "0");
+            if (hours > 0) {{
+              return hours + "h " + mm + "m " + ss + "s";
+            }}
+            return minutes + "m " + ss + "s";
+          }}
+          function tick() {{
+            const node = document.getElementById("elapsed-timer");
+            if (!node) return;
+            node.textContent = "Elapsed time: " + formatElapsed((Date.now() - started) / 1000);
+          }}
+          tick();
+          setInterval(tick, 250);
+        </script>
+        """,
+        height=28,
+    )
 
 
 st.title("Campaign Engine Specification Builder")
@@ -173,12 +269,9 @@ if generate and prompt_bytes and zip_bytes and prompt_name and zip_name:
 job_status = read_status()
 running = job_running()
 if running and job_status:
-    fraction = float(job_status.get("fraction") or 0.0)
-    message = str(job_status.get("message") or "Working…")
-    st.progress(min(max(fraction, 0.0), 1.0), text=message)
-    st.write(message)
-    time.sleep(2)
-    st.rerun()
+    _render_generation_progress()
+    _render_live_elapsed_timer(job_status.get("started_at"))
+    _render_generation_message()
 
 if job_status and job_status.get("state") == "failed":
     st.error(f"Generation failed: {job_status.get('message')}")
@@ -189,6 +282,9 @@ if job_status and job_status.get("state") == "failed":
 docx_path = result_docx_path(job_status)
 if job_status and job_status.get("state") == "complete" and docx_path is not None:
     st.success(f"Created **{job_status.get('title') or docx_path.name}**")
+    elapsed = _elapsed_seconds(job_status)
+    if elapsed is not None:
+        st.caption(f"Total elapsed time: {_format_elapsed(elapsed)}")
     st.download_button(
         "Download Word document",
         data=docx_path.read_bytes(),
