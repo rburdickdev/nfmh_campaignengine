@@ -9,12 +9,12 @@ This follows the same pattern as the other local apps:
 
 ## What it does
 
-1. Upload a prompt PDF (or load the bundled sample).
+1. Upload a prompt PDF.
 2. Upload a ZIP of process documents (PDF, Word, Excel, PowerPoint, images).
 3. Choose an Ollama model from a dropdown.
 4. The app extracts text from every file, analyses the pack against the prompt, and writes a downloadable `.docx`.
 
-The bundled sample prompt asks for a Campaign Engine product requirements document detailed enough for a human or AI coding tool to build the product.
+The prompt PDF tells the app what Word document to produce. Process files are uploaded with each run; they are not stored in the git repo.
 
 NatLog is the existing system used to track and log that campaign spots aired. The app treats NatLog materials as current-state tracking and reporting context. It does not send the long NatLog manual through per-chunk model analysis, and the generated specification should describe integration with NatLog rather than a NatLog rebuild, unless the uploaded prompt explicitly asks to replace NatLog.
 
@@ -52,10 +52,10 @@ Watch operator logs in another terminal:
 docker logs -f nfmh_campaignengine-campaign-engine-1
 ```
 
-In the UI you can upload your own files or check:
+In the UI, upload:
 
-- **Load bundled Specification Prompt.pdf**
-- **Load bundled process_docs.zip**
+- a prompt PDF
+- a ZIP of process documents
 
 Each new upload writes a timestamped Word file under `output/`, so later runs do not overwrite earlier specs.
 
@@ -99,4 +99,4 @@ streamlit run app/main.py
 python3 scripts/smoke_test.py
 ```
 
-The smoke test checks PDF/ZIP extraction and Word rendering. Model listing succeeds when Ollama is running.
+The smoke test builds temporary prompt/process fixtures, checks extraction and Word rendering, and lists Ollama models when the host instance is running. It does not need a `sample/` directory.

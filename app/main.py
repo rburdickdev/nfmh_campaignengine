@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.config import LOG_LEVEL, OLLAMA_BASE_URL, OLLAMA_MODEL, OUTPUT_DIR, SAMPLE_PROMPT, SAMPLE_ZIP
+from app.config import LOG_LEVEL, OLLAMA_BASE_URL, OLLAMA_MODEL, OUTPUT_DIR
 from app.jobs import job_running, read_status, result_docx_path, start_job
 from app.logutil import configure_logging, get_logger
 from app.ollama_client import list_models, ping
@@ -77,12 +77,10 @@ st.markdown(
 )
 
 
-def _read_upload_or_sample(upload, sample_path: Path, use_sample: bool) -> tuple[bytes | None, str | None]:
-    if upload is not None:
-        return upload.getvalue(), upload.name
-    if use_sample and sample_path.exists():
-        return sample_path.read_bytes(), sample_path.name
-    return None, None
+def _read_upload(upload) -> tuple[bytes | None, str | None]:
+    if upload is None:
+        return None, None
+    return upload.getvalue(), upload.name
 
 
 st.title("Campaign Engine Specification Builder")
@@ -135,11 +133,6 @@ with st.container(border=True):
         label_visibility="collapsed",
         key="prompt_pdf",
     )
-    use_sample_prompt = st.checkbox(
-        "Load bundled Specification Prompt.pdf",
-        value=False,
-        key="use_sample_prompt",
-    )
 
 with st.container(border=True):
     st.markdown('<div class="upload-sec-zip"></div>', unsafe_allow_html=True)
@@ -152,14 +145,9 @@ with st.container(border=True):
         label_visibility="collapsed",
         key="process_zip",
     )
-    use_sample_zip = st.checkbox(
-        "Load bundled process_docs.zip",
-        value=False,
-        key="use_sample_zip",
-    )
 
-prompt_bytes, prompt_name = _read_upload_or_sample(prompt_upload, SAMPLE_PROMPT, use_sample_prompt)
-zip_bytes, zip_name = _read_upload_or_sample(zip_upload, SAMPLE_ZIP, use_sample_zip)
+prompt_bytes, prompt_name = _read_upload(prompt_upload)
+zip_bytes, zip_name = _read_upload(zip_upload)
 
 job_status = read_status()
 running = job_running()

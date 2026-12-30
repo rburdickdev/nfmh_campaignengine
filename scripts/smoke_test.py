@@ -3,14 +3,23 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import sys
+import zipfile
 from pathlib import Path
+
+import fitz
+from docx import Document
+from openpyxl import Workbook
+from PIL import Image
+from pptx import Presentation
+from pptx.util import Inches
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.config import REFERENCE_DIGEST_CHARS, SAMPLE_PROMPT, SAMPLE_ZIP
+from app.config import REFERENCE_DIGEST_CHARS
 from app.docx_writer import build_docx
 from app.extract import extract_corpus, extract_prompt_pdf, unpack_zip
 from app.logutil import configure_logging
@@ -18,18 +27,75 @@ from app.ollama_client import list_models, ping
 from app.pipeline import _output_filename
 
 
+def _pdf_bytes(text: str, pages: int = 1) -> bytes:
+    document = fitz.open()
+    for index in range(pages):
+        page = document.new_page()
+        page.insert_text((72, 72), f"{text} (page {index + 1})")
+    payload = document.tobytes()
+    document.close()
+    return payload
+
+
+def _docx_bytes(text: str) -> bytes:
+    document = Document()
+    document.add_paragraph(text)
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
+def _xlsx_bytes() -> bytes:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Bookings"
+    sheet["A1"] = "Campaign"
+    sheet["B1"] = "Aired"
+    sheet["A2"] = "Demo"
+    sheet["B2"] = "Yes"
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def _pptx_bytes() -> bytes:
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+    box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(8), Inches(1))
+    box.text_frame.text = "Campaign handover workflow"
+    buffer = io.BytesIO()
+    presentation.save(buffer)
+    return buffer.getvalue()
+
+
+def _png_bytes() -> bytes:
+    image = Image.new("RGB", (120, 40), color=(255, 255, 255))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _fixture_zip() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("BOOKING PHASE/NAT LOG/NL Full Manual 2025.pdf", _pdf_bytes("NatLog airtime tracking", pages=3))
+        archive.writestr("PROCESS OVERVIEW/workflow.docx", _docx_bytes("Sales submits a campaign brief."))
+        archive.writestr("PROCESS OVERVIEW/bookings.xlsx", _xlsx_bytes())
+        archive.writestr("PROCESS OVERVIEW/handover.pptx", _pptx_bytes())
+        archive.writestr("REPORTING PHASE/example.pdf", _pdf_bytes("Campaign report"))
+        archive.writestr("PROPOSAL PHASE/stats.png", _png_bytes())
+    return buffer.getvalue()
+
+
 def main() -> int:
     configure_logging()
     logger = logging.getLogger("campaignengine.smoke")
     logger.info("Smoke test start")
 
-    if not SAMPLE_PROMPT.exists() or not SAMPLE_ZIP.exists():
-        print("Sample prompt or ZIP is missing.")
-        return 1
-
-    prompt_text = extract_prompt_pdf(SAMPLE_PROMPT.read_bytes(), SAMPLE_PROMPT.name)
+    prompt_bytes = _pdf_bytes("Campaign Engine specification. Produce a Microsoft Word document.")
+    prompt_text = extract_prompt_pdf(prompt_bytes, "prompt.pdf")
     assert "Campaign Engine" in prompt_text
-    assert "Word" in prompt_text or "Microsoft Word" in prompt_text
+    assert "Word" in prompt_text
     print(f"Prompt PDF extracted ({len(prompt_text)} chars)")
 
     tmp = ROOT / "output" / "_smoke_unpack"
@@ -39,7 +105,7 @@ def main() -> int:
                 path.unlink()
             elif path.is_dir():
                 path.rmdir()
-    files = unpack_zip(SAMPLE_ZIP.read_bytes(), tmp)
+    files = unpack_zip(_fixture_zip(), tmp)
     print(f"Unpacked {len(files)} files")
     extracted = extract_corpus(files, tmp)
     empty = [item.path for item in extracted if not item.text.strip()]
@@ -55,12 +121,12 @@ def main() -> int:
     kinds = {item.kind for item in extracted}
     for required in {"pdf", "docx", "xlsx", "pptx", "image"}:
         if required not in kinds:
-            print(f"Expected a {required} file in the sample ZIP")
+            print(f"Expected a {required} file in the fixture ZIP")
             return 1
 
     manuals = [item for item in extracted if "NL Full Manual" in item.path]
     if not manuals:
-        print("Expected the NatLog full manual in the sample ZIP")
+        print("Expected the NatLog full manual in the fixture ZIP")
         return 1
     manual = manuals[0]
     if manual.analysis != "digest" or manual.role != "natlog_tracking":
@@ -113,8 +179,8 @@ def main() -> int:
     }
     docx_bytes = build_docx(
         spec,
-        prompt_name=SAMPLE_PROMPT.name,
-        zip_name=SAMPLE_ZIP.name,
+        prompt_name="prompt.pdf",
+        zip_name="process_docs.zip",
         model="smoke-test",
         inventory_lines=[item.path for item in extracted],
     )

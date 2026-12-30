@@ -5,12 +5,8 @@ import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SAMPLE_DIR = ROOT / "sample"
 OUTPUT_DIR = ROOT / "output"
 MODELS_JSON = ROOT / "models.json"
-
-SAMPLE_PROMPT = SAMPLE_DIR / "Specification Prompt.pdf"
-SAMPLE_ZIP = SAMPLE_DIR / "process_docs.zip"
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434").rstrip("/")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:9b")

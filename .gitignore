@@ -5,5 +5,6 @@ __pycache__/
 .pytest_cache/
 .env
 output/
+sample/
 *.docx~
 .streamlit/secrets.toml
