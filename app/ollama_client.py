@@ -124,18 +124,41 @@ def chat(
     try:
         with _client() as client:
             response = client.post(f"{url}/api/chat", json=payload)
+            if response.status_code >= 400:
+                logger.error(
+                    "Ollama returned HTTP %s: %s",
+                    response.status_code,
+                    response.text
+                )
             response.raise_for_status()
             data = response.json()
-    except httpx.HTTPError as exc:
+
+    except httpx.HTTPStatusError as exc:
+        body = exc.response.text if exc.response else "No response body"
+
         logger.error(
-            "Ollama call fail purpose=%s model=%s chars_in=%s duration=%.1fs error=%s",
+            "Ollama HTTP failure purpose=%s model=%s status=%s body=%s",
             purpose,
             model,
-            chars_in,
-            time.perf_counter() - started,
+            exc.response.status_code if exc.response else "unknown",
+            body,
+        )
+
+        raise OllamaError(
+            f"Ollama failed for model '{model}': "
+            f"HTTP {exc.response.status_code}: {body}"
+        ) from exc
+
+    except httpx.HTTPError as exc:
+        logger.error(
+            "Ollama connection failure purpose=%s model=%s error=%s",
+            purpose,
+            model,
             exc,
         )
-        raise OllamaError(f"Ollama chat failed for model '{model}': {exc}") from exc
+        raise OllamaError(
+            f"Ollama connection failed for model '{model}': {exc}"
+        ) from exc
 
     message = data.get("message") or {}
     content = strip_think(str(message.get("content") or data.get("response") or ""))
