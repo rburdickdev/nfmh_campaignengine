@@ -189,6 +189,24 @@ def main() -> int:
     out.write_bytes(docx_bytes)
     print(f"Wrote {out} ({len(docx_bytes)} bytes)")
 
+    from docx import Document
+
+    rendered = Document(str(out))
+    texts = [paragraph.text.strip() for paragraph in rendered.paragraphs if paragraph.text.strip()]
+    joined = "\n".join(texts)
+    if "Generated from prompt" in joined or "Ollama model" in joined:
+        print("PRD still contains generation metadata")
+        return 1
+    if "Contents" not in texts:
+        print("PRD is missing the table of contents")
+        return 1
+    if "Appendix A - Source Documents" not in texts:
+        print("PRD is missing the renamed source-documents appendix")
+        return 1
+    if "The following source documents were referenced in the creation of this PRD." not in texts:
+        print("PRD appendix intro was not updated")
+        return 1
+
     reachable, message = ping()
     print(message)
     models, note, live = list_models()
