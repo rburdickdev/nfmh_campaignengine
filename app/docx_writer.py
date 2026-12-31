@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import io
 import re
-from datetime import date
 from typing import Any
 
 from docx import Document
@@ -29,18 +28,9 @@ def build_docx(
     _set_defaults(document)
     _add_header_footer(document, spec.get("title") or "Specification")
 
+    spec = normalize_prd_spec(spec)
     title = str(spec.get("title") or "Product Specification")
     subtitle = str(spec.get("subtitle") or "")
-    organisation = str(spec.get("organisation") or "Namibia Future Media")
-    doc_type = str(spec.get("document_type") or "Specification")
-    version = str(spec.get("version") or "0.1")
-
-    heading = document.add_paragraph()
-    heading.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    run = heading.add_run(organisation.upper())
-    run.bold = True
-    run.font.size = Pt(12)
-    run.font.color.rgb = TEAL
 
     title_p = document.add_paragraph()
     title_run = title_p.add_run(title)
@@ -55,26 +45,13 @@ def build_docx(
         sub_run.font.size = Pt(13)
         sub_run.font.color.rgb = SLATE
 
-    meta = document.add_paragraph()
-    meta.add_run(
-        f"{doc_type}  ·  Version {version}  ·  {date.today().isoformat()}\n"
-        f"Generated from prompt '{prompt_name}' and process pack '{zip_name}' using Ollama model '{model}'."
-    ).font.size = Pt(10)
-
-    document.add_paragraph(
-        "This document was produced by reading the uploaded prompt specification and the process documents, "
-        "then drafting the Word deliverable requested by that prompt."
-    )
-
     sections = spec.get("sections") if isinstance(spec.get("sections"), list) else []
+    toc_headings = _toc_headings(sections)
     if sections:
         document.add_heading("Contents", level=1)
-        for section in sections:
-            if not isinstance(section, dict):
-                continue
-            heading_text = str(section.get("heading") or "").strip()
-            if heading_text:
-                document.add_paragraph(heading_text, style="List Number")
+        for heading_text in toc_headings:
+            document.add_paragraph(heading_text, style="List Number")
+        document.add_paragraph("Appendix A - Source Documents", style="List Number")
         for section in sections:
             if isinstance(section, dict):
                 _write_section(document, section)
@@ -85,16 +62,46 @@ def build_docx(
         document.add_heading("Specification", level=1)
         document.add_paragraph("The model did not return structured sections.")
 
-    document.add_heading("Appendix A. Source inventory", level=1)
+    document.add_heading("Appendix A - Source Documents", level=1)
     document.add_paragraph(
-        "The following process files were unpacked and read while preparing this specification."
+        "The following source documents were referenced in the creation of this PRD."
     )
     for line in inventory_lines:
-        document.add_paragraph(line, style="List Bullet")
+        document.add_paragraph(_source_document_label(line), style="List Bullet")
 
     buffer = io.BytesIO()
     document.save(buffer)
     return buffer.getvalue()
+
+
+def normalize_prd_spec(spec: dict[str, Any]) -> dict[str, Any]:
+    """Keep the Word PRD focused on requirements content rather than generation notes."""
+    cleaned = dict(spec)
+    sections: list[dict[str, Any]] = []
+    for section in cleaned.get("sections") or []:
+        if not isinstance(section, dict):
+            continue
+        item = dict(section)
+        heading = str(item.get("heading") or "").strip()
+        if re.search(r"current[- ]state(\s+assessment)?", heading, flags=re.IGNORECASE):
+            item["heading"] = "Current Workflow Steps"
+            heading = "Current Workflow Steps"
+        if heading.lower() == "current workflow steps":
+            item["paragraphs"] = []
+            item["bullets"] = []
+            item["requirements"] = []
+            tables = []
+            for table in item.get("tables") or []:
+                if isinstance(table, dict):
+                    table = dict(table)
+                    caption = str(table.get("caption") or "")
+                    if re.search(r"current[- ]state", caption, flags=re.IGNORECASE):
+                        table["caption"] = "Current Workflow Steps"
+                    tables.append(table)
+            item["tables"] = tables
+        sections.append(item)
+    cleaned["sections"] = sections
+    return cleaned
 
 
 def spec_from_markdown(markdown: str, title: str = "Product Specification") -> dict[str, Any]:
@@ -247,7 +254,7 @@ def _add_header_footer(document: Document, title: str) -> None:
 
     footer = section.footer.paragraphs[0]
     footer.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    run = footer.add_run("Campaign Engine Specification Builder  ·  Page ")
+    run = footer.add_run("Page ")
     run.font.size = Pt(9)
     _add_page_number(footer)
 
@@ -264,6 +271,24 @@ def _add_page_number(paragraph) -> None:
     run._r.append(fld_begin)
     run._r.append(instr)
     run._r.append(fld_end)
+
+
+def _toc_headings(sections: list[Any]) -> list[str]:
+    headings: list[str] = []
+    for section in sections:
+        if not isinstance(section, dict):
+            continue
+        heading_text = str(section.get("heading") or "").strip()
+        if heading_text:
+            headings.append(heading_text)
+    return headings
+
+
+def _source_document_label(line: str) -> str:
+    text = str(line).strip()
+    if " (" in text:
+        text = text.split(" (", 1)[0].strip()
+    return text or str(line).strip()
 
 
 def _shade_cell(cell, hex_color: str) -> None:

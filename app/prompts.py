@@ -29,6 +29,8 @@ Analyse the following process document and extract the facts a specification wri
 If this file is NatLog material, capture only the tracking, logging, booking, traffic, and
 reporting practices the Campaign Engine must integrate with. Do not inventory every NatLog screen
 or rewrite the NatLog product.
+If the document lists product types, workflow steps, or a product-by-step matrix, extract every
+product name, product category, and numbered step. Do not summarise those lists as counts only.
 
 Return JSON with this schema:
 {{
@@ -63,8 +65,9 @@ SOURCE INVENTORY:
 DOCUMENT ANALYSES:
 {summaries}
 
-Write a complete product requirements / specification document that a human engineer or an AI coding tool could build from.
-Cover current-state process, target product, users, workflows, functional requirements, data, integrations, reporting, non-functional requirements, and open questions.
+Write a complete product requirements document that a human engineer or an AI coding tool could build from.
+This is a PRD. Do not describe how the document was generated, which model was used, or which files were uploaded.
+Cover the target product, users, supported products, workflows, functional requirements, data, integrations, reporting, non-functional requirements, and open questions.
 
 NatLog handling:
 - NatLog is the current system of record for tracking that campaign spots aired.
@@ -106,7 +109,10 @@ Return JSON with this schema:
 
 Rules:
 - Use Heading level 1 for major sections and level 2 for subsections.
-- Include an executive summary, current-state assessment, target product vision, personas, end-to-end workflows, functional requirements grouped by capability, integrations, reporting, non-functional requirements, acceptance criteria, and open questions.
+- Include an executive summary, current workflow steps, supported products, target product vision, personas, end-to-end workflows, functional requirements grouped by capability, integrations, reporting, non-functional requirements, acceptance criteria, and open questions.
+- Name the current-state section "Current Workflow Steps". In that section include only the workflow-steps table. Do not discuss limitations, pain points, delays, or problems with the current manual process.
+- Include a "Supported Products" section that lists every product type found in the sources, grouped by category. If the sources say that 21 products follow 13 steps, name all 21 products and all 13 steps. Never cite a count of products or steps without listing them.
+- In End-to-End Workflows, refer to the supported products and workflow steps by name. Do not leave counts undefined.
 - Include NatLog as an integration and reporting dependency for aired-spot tracking.
 - Requirement IDs must be unique. Priorities: Must, Should, Could.
 - Keep tables compact and factual.

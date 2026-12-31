@@ -120,11 +120,7 @@ def run_pipeline(
     )
 
     report("Writing the Word document…", 0.92)
-    inventory_lines = [
-        f"{item.path} ({item.kind}, {item.char_count} characters, {item.role}/{item.analysis})"
-        + (f" — {'; '.join(item.notes)}" if item.notes else "")
-        for item in extracted
-    ]
+    inventory_lines = [item.path for item in extracted]
     docx_bytes = build_docx(
         spec,
         prompt_name=prompt_name,
